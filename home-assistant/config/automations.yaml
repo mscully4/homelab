@@ -1,7 +1,7 @@
 - id: interior_lights_off_1am
   alias: Interior lights off at 1 AM
-  description: Turns off kitchen, dining room and living room lights every night at
-    1:00 AM.
+  description: Turns off kitchen, dining room, living room and garage lights every
+    night at 1:00 AM.
   triggers:
   - trigger: time
     at: 01:00:00
@@ -18,6 +18,7 @@
     target:
       entity_id:
       - switch.kitchen_ceiling
+      - switch.garage_light
   mode: single
 - id: living_room_lamps_on_9am
   alias: Living room lamps on at 9 AM
@@ -33,4 +34,23 @@
       entity_id:
       - light.living_room_lamp
       - light.reading_lamp
+  mode: single
+- id: outdoor_lights_off_11pm
+  alias: Outdoor lights off at 11 PM
+  description: Turns off the outdoor, front and backyard lights every night at 11:00
+    PM.
+  triggers:
+  - trigger: time
+    at: '23:00:00'
+  conditions: []
+  actions:
+  - action: switch.turn_off
+    target:
+      entity_id:
+      - switch.outdoor_lights
+      - switch.front_lights_switch
+  - action: light.turn_off
+    target:
+      entity_id:
+      - light.backyard_light
   mode: single
