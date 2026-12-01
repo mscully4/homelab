@@ -19,3 +19,18 @@
       entity_id:
       - switch.kitchen_ceiling
   mode: single
+- id: living_room_lamps_on_9am
+  alias: Living room lamps on at 9 AM
+  description: Turns on the Living Room Lamp and Reading Lamp every morning at 9:00
+    AM.
+  triggers:
+  - trigger: time
+    at: 09:00:00
+  conditions: []
+  actions:
+  - action: light.turn_on
+    target:
+      entity_id:
+      - light.living_room_lamp
+      - light.reading_lamp
+  mode: single
