@@ -1,1 +1,21 @@
-[]
+- id: interior_lights_off_1am
+  alias: Interior lights off at 1 AM
+  description: Turns off kitchen, dining room and living room lights every night at
+    1:00 AM.
+  triggers:
+  - trigger: time
+    at: 01:00:00
+  conditions: []
+  actions:
+  - action: light.turn_off
+    target:
+      entity_id:
+      - light.kitchen_dimmer
+      - light.dining_room_dimmer
+      - light.living_room_lamp
+      - light.reading_lamp
+  - action: switch.turn_off
+    target:
+      entity_id:
+      - switch.kitchen_ceiling
+  mode: single
