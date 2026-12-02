@@ -54,3 +54,31 @@
       entity_id:
       - light.backyard_light
   mode: single
+- id: master_bath_lamp_sun
+  alias: Master Bath Lamp sunset to sunrise
+  description: Turns the Master Bath Lamp on at sunset and off at sunrise.
+  triggers:
+  - trigger: sun
+    event: sunset
+    id: sunset
+  - trigger: sun
+    event: sunrise
+    id: sunrise
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: sunset
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.master_bath_lamp
+    - conditions:
+      - condition: trigger
+        id: sunrise
+      sequence:
+      - action: light.turn_off
+        target:
+          entity_id: light.master_bath_lamp
+  mode: single
