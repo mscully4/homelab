@@ -82,3 +82,17 @@
         target:
           entity_id: light.master_bath_lamp
   mode: single
+- id: bedroom_lamps_on_sunset
+  alias: Bedroom lamps on at sunset
+  description: Turns on Bedroom Lamp M and Bedroom Lamp F at sunset.
+  triggers:
+  - trigger: sun
+    event: sunset
+  conditions: []
+  actions:
+  - action: light.turn_on
+    target:
+      entity_id:
+      - light.bedroom_lamp_m
+      - light.bedroom_lamp_f
+  mode: single
