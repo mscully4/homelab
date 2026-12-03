@@ -37,10 +37,10 @@
   mode: single
 - id: outdoor_lights_off_11pm
   alias: Outdoor lights on at sunset, off at 11 PM
-  description: At sunset turns on the Outdoor Lights switch, which powers the patio
-    bulbs, then makes sure both patio bulbs are on. At 11:00 PM turns off the outdoor,
-    front and backyard lights; cutting the Outdoor Lights switch also turns off the
-    patio bulbs.
+  description: At sunset turns on Front Lights and makes sure the Outdoor Lights switch
+    is on (it powers the patio bulbs and should stay on), then turns on both patio
+    bulbs. At 11:00 PM turns off the patio bulbs, Front Lights and the Backyard spotlight;
+    the Outdoor Lights switch is left on.
   triggers:
   - trigger: sun
     event: sunset
@@ -57,7 +57,9 @@
       sequence:
       - action: switch.turn_on
         target:
-          entity_id: switch.outdoor_lights
+          entity_id:
+          - switch.outdoor_lights
+          - switch.front_lights_switch
       - delay:
           seconds: 30
       - action: light.turn_on
@@ -72,11 +74,12 @@
       - action: switch.turn_off
         target:
           entity_id:
-          - switch.outdoor_lights
           - switch.front_lights_switch
       - action: light.turn_off
         target:
           entity_id:
+          - light.patio_light_1
+          - light.patio_light_2
           - light.backyard_light
   mode: single
 - id: master_bath_lamp_sun
