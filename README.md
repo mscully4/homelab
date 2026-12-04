@@ -27,6 +27,16 @@ original standalone VPN sidecar repo. Its `vpn` service definition was later
 copied into poly-ball's compose file, where it actually runs today. The
 standalone repo itself isn't deployed from — kept for reference/reuse.
 
+## Docs
+
+Plans and write-ups live in [`docs/`](docs/):
+
+- [Sync the server from GitHub](docs/github-sync-plan.md) (proposed): apply
+  merged changes to the server automatically.
+- [Patio wall control](docs/patio-wall-control-plan.md) (proposed): replace
+  the Outdoor Lights switch with a Shelly i4 and a momentary rocker for the
+  patio lights and fan.
+
 ## Native services (not Docker)
 
 - **Plex Media Server** — installed via apt, managed by systemd
