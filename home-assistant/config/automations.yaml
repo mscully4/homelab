@@ -20,13 +20,55 @@
       - switch.kitchen_ceiling
       - switch.garage_light
   mode: single
-- id: living_room_lamps_on_9am
-  alias: Living room lamps on at 9 AM
-  description: Turns on the Living Room Lamp and Reading Lamp every morning at 9:00
+- id: master_bath_lamp_sun
+  alias: Master Bath Lamp sunset to sunrise
+  description: Turns the Master Bath Lamp on at sunset and off at sunrise.
+  triggers:
+  - trigger: sun
+    event: sunset
+    id: sunset
+  - trigger: sun
+    event: sunrise
+    id: sunrise
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: sunset
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.master_bath_lamp
+    - conditions:
+      - condition: trigger
+        id: sunrise
+      sequence:
+      - action: light.turn_off
+        target:
+          entity_id: light.master_bath_lamp
+  mode: single
+- id: bedroom_lamps_on_sunset
+  alias: Bedroom lamps on at sunset
+  description: Turns on Bedroom Lamp M and Bedroom Lamp F at sunset.
+  triggers:
+  - trigger: sun
+    event: sunset
+  conditions: []
+  actions:
+  - action: light.turn_on
+    target:
+      entity_id:
+      - light.bedroom_lamp_m
+      - light.bedroom_lamp_f
+  mode: single
+- id: living_room_lamps_on_7am
+  alias: Living room lamps on at 7 AM
+  description: Turns on the Living Room Lamp and Reading Lamp every morning at 7:00
     AM.
   triggers:
   - trigger: time
-    at: 09:00:00
+    at: 07:00:00
   conditions: []
   actions:
   - action: light.turn_on
@@ -35,7 +77,7 @@
       - light.living_room_lamp
       - light.reading_lamp
   mode: single
-- id: outdoor_lights_off_11pm
+- id: outdoor_lights_sunset_11pm
   alias: Outdoor lights on at sunset, off at 11 PM
   description: At sunset turns on Front Lights and makes sure the Outdoor Lights switch
     is on (it powers the patio bulbs and should stay on), then turns on both patio
@@ -81,46 +123,4 @@
           - light.patio_light_1
           - light.patio_light_2
           - light.backyard_light
-  mode: single
-- id: master_bath_lamp_sun
-  alias: Master Bath Lamp sunset to sunrise
-  description: Turns the Master Bath Lamp on at sunset and off at sunrise.
-  triggers:
-  - trigger: sun
-    event: sunset
-    id: sunset
-  - trigger: sun
-    event: sunrise
-    id: sunrise
-  conditions: []
-  actions:
-  - choose:
-    - conditions:
-      - condition: trigger
-        id: sunset
-      sequence:
-      - action: light.turn_on
-        target:
-          entity_id: light.master_bath_lamp
-    - conditions:
-      - condition: trigger
-        id: sunrise
-      sequence:
-      - action: light.turn_off
-        target:
-          entity_id: light.master_bath_lamp
-  mode: single
-- id: bedroom_lamps_on_sunset
-  alias: Bedroom lamps on at sunset
-  description: Turns on Bedroom Lamp M and Bedroom Lamp F at sunset.
-  triggers:
-  - trigger: sun
-    event: sunset
-  conditions: []
-  actions:
-  - action: light.turn_on
-    target:
-      entity_id:
-      - light.bedroom_lamp_m
-      - light.bedroom_lamp_f
   mode: single
