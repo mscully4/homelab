@@ -43,6 +43,23 @@ services:
       - ${DOWNLOADS_LOCATION}:/downloads
     restart: unless-stopped
 
+  # Indexer manager: searches the torrent indexers you add in its web UI
+  # (http://<host>:9696) and exposes one API for all of them. Runs on its own
+  # network rather than through gluetun, so adding it doesn't restart the VPN
+  # or qBittorrent; it only fetches search results, never torrent data.
+  prowlarr:
+    container_name: torrents_prowlarr
+    image: lscr.io/linuxserver/prowlarr
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ:-Etc/UTC}
+    ports:
+      - '9696:9696'
+    volumes:
+      - ./prowlarr/config:/config
+    restart: unless-stopped
+
   # orchestrator:
   #   container_name: torrents_orchestrator
   #   build: ./orchestrator
