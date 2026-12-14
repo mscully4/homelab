@@ -22,7 +22,7 @@
   mode: single
 - id: master_bath_lamp_sun
   alias: Master Bath Lamp sunset to sunrise
-  description: Turns the Master Bath Lamp on at sunset and off at sunrise.
+  description: Turns the Master Bath Lamp on at sunset and off at sunrise, every day.
   triggers:
   - trigger: sun
     event: sunset
