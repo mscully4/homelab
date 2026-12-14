@@ -1,6 +1,16 @@
 # Plan: patio wall control for lights and fan
 
-Status: proposed, parts not bought yet (2026-12-02).
+Status: in progress. The Kasa switch is out and the patio line is always
+powered (2026-12-04); Shelly and rocker not bought yet.
+
+## Progress
+
+- **2026-12-04:** Kasa HS200 "Outdoor Lights" switch physically removed and
+  the patio line left always powered. The switch and its entities were
+  deleted from Home Assistant, and the outdoor lights automation no longer
+  references it (sunset turns on Front Lights and the patio bulbs directly).
+  Until the Shelly and rocker go in, there's no wall control for the patio;
+  it's controlled from the phone and the automation.
 
 ## Goal
 
@@ -111,15 +121,17 @@ Notes:
 
 ### Automation changes
 
-Once the Kasa switch is gone:
+Done on 2026-12-04, when the Kasa switch was removed:
 
-- Remove the sunset safety-net step that turns on `switch.outdoor_lights`,
-  and the 30-second wait after it. Sunset just turns on the patio lights.
-- 11 PM keeps turning off the patio lights. Add "fan off" here too if wanted.
-- Delete the `switch.outdoor_lights` device and entities from Home
-  Assistant.
+- ~~Remove the sunset safety-net step that turns on `switch.outdoor_lights`,
+  and the 30-second wait after it.~~ Sunset now just turns on Front Lights
+  and the patio bulbs.
+- ~~Delete the `switch.outdoor_lights` device and entities from Home
+  Assistant.~~
 
-All of this goes through a PR to the homelab repo like the other automations.
+Still to do after the Shelly goes in: 11 PM keeps turning off the patio
+lights; add "fan off" there too if wanted. Changes go through a PR to the
+homelab repo like the other automations.
 
 ## Fan requirements
 
@@ -142,7 +154,8 @@ Send the model to check before ordering.
 4. Pair the i4, set button mode, add the DHCP reservation.
 5. Create the light group, the button automations and the dashboard card;
    update the sunset/11 PM automation; open a PR.
-6. Test each press, then remove the Kasa switch from Home Assistant.
+6. Test each press. (The Kasa switch is already removed from Home
+   Assistant.)
 7. Install the fan and wire up the fan button.
 
 ## Open questions
@@ -154,8 +167,9 @@ Send the model to check before ordering.
 
 ## TPAP note
 
-Removing the HS200 drops one of the devices that needs the TPAP patch (the
-patched TP-Link integration in `/config/custom_components/tplink`). Kitchen
+Removing the HS200 (done 2026-12-04) dropped one of the devices that needs
+the TPAP patch (the patched TP-Link integration in
+`/config/custom_components/tplink`). Kitchen
 Ceiling, Front Lights and the Server Rack and Candle Lamp plugs still need
 it, so the patch stays until an official python-kasa release supports TPAP,
 and it still has to be removed or rebuilt before Home Assistant upgrades.
