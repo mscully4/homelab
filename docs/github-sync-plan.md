@@ -1,6 +1,18 @@
 # Plan: sync the server from GitHub
 
-Status: proposed, not built yet (2026-11-30).
+Status: built (2026-12-14) as `git-deploy`; see [deploy/README.md](../deploy/README.md).
+Proposed 2026-11-30. What changed while building it:
+
+- **Multiple repos.** The repo-independent part (lock, fetch, preconditions,
+  notify-once, `git reset`) is `deploy/git-deploy`, run per repo by
+  `git-deploy@<name>.timer`. Steps 4–8 below are this repo's `.deploy/hook`.
+  Other repos opt in with their own hook, or get a plain fast-forward.
+- **Every 2 minutes** instead of 5.
+- **HA restarts are automatic** once the config check passes
+  (`HA_AUTO_RESTART=0` turns that into a notification).
+- **Notifications** go out on every applied change and once per blocked commit.
+- **Compose validation** covers allowlisted stacks only, since those are the
+  only ones it brings up.
 
 ## Goal
 
@@ -17,12 +29,12 @@ today; merging is the deploy.
 
 ## Approach
 
-A systemd **user** timer on the server runs a sync script every 5 minutes.
+A systemd **user** timer on the server runs a sync script every 2 minutes.
 `mjscully` already has lingering enabled, is in the `docker` group, and has an
 SSH key GitHub accepts, so no new system-level setup is needed.
 
 Polling was picked over a GitHub webhook because the server isn't reachable
-from the internet (Tailscale Funnel only exposes :9001), and a 5-minute delay
+from the internet (Tailscale Funnel only exposes :9001), and a 2-minute delay
 doesn't matter for this repo. A webhook can be added later to trigger the same
 script sooner; nothing in the design depends on how it's triggered.
 
@@ -90,12 +102,12 @@ surprise `up -d` on Immich during an upload isn't worth the convenience.
 - Notifications go to the phone through Home Assistant
   (`notify.mobile_app_pixel_8_pro`). If Home Assistant itself is down, the
   run logs to the journal only.
-- A failure is reported **once per commit**, not every 5 minutes. The script
+- A failure is reported **once per commit**, not every 2 minutes. The script
   keeps the last failed commit in a state file and stays quiet until
   `origin/master` moves or a run succeeds.
 - Any failure before step 6 leaves the server untouched. A failure in steps
   6–8 restores the previous file contents and leaves git at the old commit.
-- `journalctl --user -u homelab-sync` shows every run.
+- `journalctl --user -u git-deploy@homelab` shows every run.
 
 ## Server-side edits
 
@@ -111,35 +123,26 @@ out.
 
 ## Files this adds to the repo
 
-- `sync/homelab-sync.sh`: the script above.
-- `sync/homelab-sync.service` and `sync/homelab-sync.timer`: systemd user
-  units, symlinked into `~/.config/systemd/user/`.
-- `sync/allowlist`: stacks that may be restarted automatically.
-- `sync/.env.example`: expected settings (HA URL, token variable name,
-  notify target).
+- `deploy/git-deploy`: the engine, symlinked into `~/.local/bin/`.
+- `deploy/systemd/git-deploy@.service` and `git-deploy@.timer`: systemd user
+  template units, linked into the user's systemd config.
+- `deploy/common.env.example`, `deploy/repo.env.example`: settings templates.
+- `.deploy/hook`: this repo's deploy steps (stage, validate, write, apply).
+- `.deploy/compose-allowlist`: stacks that may be restarted automatically.
 
 Secrets stay out of the repo: the HA token lives in
-`~/.config/homelab-sync/env` (mode 600) and is never committed. The state
-file and lock live under `~/.local/state/homelab-sync/`.
+`~/.config/git-deploy/common.env` (mode 600) and is never committed. The state
+file and lock live under `~/.local/state/git-deploy/`.
 
 ## Rollout
 
 1. **One-time setup (Mike):** create a Home Assistant long-lived access token
-   for the sync and save it in `~/.config/homelab-sync/env`.
-2. **Dry-run mode:** the script supports `--dry-run`, which does steps 1–5
-   and logs what it would do. Run the timer in dry-run for a few days.
+   for the sync and save it in `~/.config/git-deploy/common.env`.
+2. **Dry-run mode:** `DRY_RUN=1` in `homelab.env` (the default) does steps
+   1–5 and logs what it would do. Run the timer in dry-run for a few days.
 3. **Test with a harmless change:** merge a PR that only edits a doc, then one
    that changes an automation's description, and confirm the reload and the
    notification.
 4. **Turn on writes:** switch the timer to normal mode.
 5. **Later:** widen the compose allowlist stack by stack; optionally add a
    webhook trigger.
-
-## Open questions
-
-- **Poll interval:** 5 minutes is the default. Shorter is fine; GitHub's
-  limits aren't a concern at this rate over SSH.
-- **Success notifications:** notify on every applied change, or only on
-  failures?
-- **Restarts:** is an automatic Home Assistant restart acceptable when
-  `configuration.yaml` changes, or should that wait for a manual go-ahead?

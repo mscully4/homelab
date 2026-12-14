@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# git-deploy: bring one server checkout up to date with its remote branch.
+#
+#   git-deploy <name> [--dry-run | --retry]
+#
+# Reads ~/.config/git-deploy/common.env and ~/.config/git-deploy/<name>.env,
+# fetches the branch, and if it moved, runs the repo's own .deploy/hook (taken
+# from the new commit) to apply the change. Repos without a hook are simply
+# fast-forwarded. See deploy/README.md for the hook contract and setup.
+#
+# The body is wrapped in main() so bash parses the whole file before running
+# it: a deploy of the homelab repo can replace this file mid-run.
+
+set -Eeuo pipefail
+
+log() { printf '%s\n' "$*" >&2; }
+
+# notify TITLE MESSAGE: phone notification through Home Assistant, if set up.
+notify() {
+  [[ -n ${HA_URL:-} && -n ${HA_TOKEN:-} && -n ${HA_NOTIFY:-} ]] || return 0
+  python3 -c 'import json, sys; print(json.dumps({"title": sys.argv[1], "message": sys.argv[2]}))' "$1" "$2" |
+    curl -fsS --max-time 20 -o /dev/null \
+      -H @<(printf 'Authorization: Bearer %s\nContent-Type: application/json\n' "$HA_TOKEN") \
+      --data-binary @- "$HA_URL/api/services/notify/$HA_NOTIFY" ||
+    log "warning: notification failed"
+}
+
+main() {
+  local name=${1:?usage: git-deploy <name> [--dry-run | --retry]}
+
+  local cfg_dir=${XDG_CONFIG_HOME:-$HOME/.config}/git-deploy
+  local state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/git-deploy
+  mkdir -p "$state_dir"
+
+  # Everything set in the env files is exported, so the hook sees it too.
+  set -a
+  # shellcheck source=/dev/null
+  if [[ -f $cfg_dir/common.env ]]; then source "$cfg_dir/common.env"; fi
+  # shellcheck source=/dev/null
+  source "$cfg_dir/$name.env"
+  set +a
+  : "${REPO_DIR:?REPO_DIR not set in $cfg_dir/$name.env}"
+  local branch=${BRANCH:-master} remote=${REMOTE:-origin}
+  [[ ${2:-} == --dry-run ]] && DRY_RUN=1
+  export DRY_RUN=${DRY_RUN:-0}
+
+  exec 9>"$state_dir/$name.lock"
+  flock -n 9 || { log "$name: another run is in progress"; return 0; }
+
+  cd "$REPO_DIR"
+  git fetch -q "$remote" "$branch"
+  local old new
+  old=$(git rev-parse HEAD)
+  new=$(git rev-parse FETCH_HEAD)
+  local failed_file=$state_dir/$name.failed
+  [[ ${2:-} == --retry ]] && rm -f "$failed_file"
+
+  if [[ $old == "$new" ]]; then
+    rm -f "$failed_file"
+    return 0
+  fi
+
+  # fail MESSAGE: log it, notify once per (commit, message), exit non-zero.
+  fail() {
+    local key="$new $1"
+    log "$name: $1"
+    if [[ $DRY_RUN != 1 && $(cat "$failed_file" 2>/dev/null) != "$key" ]]; then
+      notify "$name: deploy blocked" "$1 (${new:0:7})"
+      printf '%s' "$key" >"$failed_file"
+    fi
+    exit 1
+  }
+
+  local on_branch
+  on_branch=$(git symbolic-ref -q --short HEAD || true)
+  [[ $on_branch == "$branch" ]] || fail "checkout is on '${on_branch:-detached HEAD}', not $branch"
+  [[ -z $(git status --porcelain --untracked-files=no) ]] ||
+    fail "uncommitted changes to tracked files: $(git status --porcelain --untracked-files=no | awk '{print $2}' | paste -sd, -)"
+  git merge-base --is-ancestor "$old" "$new" ||
+    fail "$remote/$branch is not a fast-forward of the checkout (local commits?)"
+
+  local subject
+  subject=$(git log -1 --format=%s "$new")
+  local tag=""
+  [[ $DRY_RUN == 1 ]] && tag=" [dry run]"
+  log "$name: ${old:0:7} -> ${new:0:7} ($subject)$tag"
+
+  # A commit whose hook already failed isn't retried on every tick: it waits
+  # for a new commit, or for `git-deploy <name> --retry`.
+  if [[ $DRY_RUN != 1 && $(cat "$failed_file" 2>/dev/null) == "$new deploy hook failed"* ]]; then
+    log "$name: ${new:0:7} failed earlier; waiting for a new commit (or run: git-deploy $name --retry)"
+    exit 1
+  fi
+
+  local summary=""
+  if git cat-file -e "$new:.deploy/hook" 2>/dev/null; then
+    local hook
+    hook=$(mktemp)
+    # shellcheck disable=SC2064
+    trap "rm -f '$hook'" EXIT
+    git show "$new:.deploy/hook" >"$hook"
+    chmod +x "$hook"
+    summary=$("$hook" "$old" "$new") || fail "deploy hook failed; files left at ${old:0:7}. See journalctl --user -u git-deploy@$name"
+  elif [[ $DRY_RUN == 1 ]]; then
+    summary="would fast-forward"
+  else
+    git merge -q --ff-only "$new" || fail "fast-forward failed"
+  fi
+  [[ -n $summary ]] && log "$summary"
+
+  if [[ $DRY_RUN == 1 ]]; then
+    log "$name: dry run, nothing changed"
+    return 0
+  fi
+
+  # The hook has written the files; move HEAD and the index to match.
+  git reset -q "$new"
+  if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
+    fail "working tree doesn't match ${new:0:7} after deploy: $(git status --porcelain --untracked-files=no | awk '{print $2}' | paste -sd, -)"
+  fi
+
+  rm -f "$failed_file"
+  notify "$name: deployed ${new:0:7}" "$subject${summary:+$'\n'$summary}"
+  log "$name: deployed ${new:0:7}"
+}
+
+main "$@"
+exit

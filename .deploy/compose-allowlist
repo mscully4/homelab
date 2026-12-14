@@ -1,0 +1,4 @@
+# Stacks the deploy hook may restart with `docker compose up -d` when their
+# compose file changes. Other stacks get their files updated and a notification
+# saying to run `up -d` by hand. Add stacks one at a time.
+home-assistant
