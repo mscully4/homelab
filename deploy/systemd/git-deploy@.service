@@ -1,0 +1,8 @@
+[Unit]
+Description=git-deploy %i
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/git-deploy %i
+TimeoutStartSec=15min

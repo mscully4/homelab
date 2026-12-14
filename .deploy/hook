@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+# Deploy hook for this repo. deploy/git-deploy runs it from the repo root as
+#
+#   .deploy/hook OLD NEW
+#
+# with HEAD still at OLD. It brings the tracked files to NEW and applies them
+# (Home Assistant reloads, allowlisted compose stacks). If anything fails, it
+# puts the files back as they were at OLD and exits non-zero. Stdout is a short
+# summary for the phone notification; details go to stderr (the journal).
+#
+# Settings (from ~/.config/git-deploy/*.env): HA_URL, HA_TOKEN, DRY_RUN,
+# HA_AUTO_RESTART (default 1), HELPER_IMAGE (default alpine:latest).
+
+set -Eeuo pipefail
+
+HA_CONFIG=home-assistant/config
+
+log() { printf '%s\n' "$*" >&2; }
+
+# ha METHOD PATH [JSON]: call the Home Assistant REST API.
+ha() {
+  curl -fsS --max-time 60 -X "$1" \
+    -H @<(printf 'Authorization: Bearer %s\nContent-Type: application/json\n' "$HA_TOKEN") \
+    ${3:+--data-binary "$3"} "$HA_URL$2"
+}
+
+# sync_files SRC PATH...: make each PATH in the checkout match SRC, a tree
+# extracted with git archive: copy it if SRC has it, delete it if not.
+# Home Assistant's config dir is root-owned (HA writes it from inside its
+# container), so those paths are written by a throwaway root container.
+# Everything else is written as the current user, so .git stays ours.
+sync_files() {
+  local src=$1 p
+  shift
+  local ha_paths=()
+  for p in "$@"; do
+    if [[ $p == "$HA_CONFIG"/* ]]; then
+      ha_paths+=("${p#"$HA_CONFIG"/}")
+      continue
+    fi
+    rm -f -- "$p"
+    if [[ -e $src/$p || -L $src/$p ]]; then
+      mkdir -p -- "$(dirname -- "$p")"
+      cp -P -- "$src/$p" "$p"
+    fi
+  done
+  ((${#ha_paths[@]})) || return 0
+  mkdir -p "$src/$HA_CONFIG"
+  docker run --rm --network none \
+    -v "$PWD/$HA_CONFIG:/dst" -v "$src/$HA_CONFIG:/src:ro" \
+    "${HELPER_IMAGE:-alpine:latest}" sh -euc '
+      for p; do
+        if [ -e "/src/$p" ]; then
+          mkdir -p "$(dirname "/dst/$p")"
+          cp "/src/$p" "/dst/$p"
+        else
+          rm -f "/dst/$p"
+        fi
+      done' sh "${ha_paths[@]}" >&2
+}
+
+# check_ha_config: ask Home Assistant to validate the config on disk.
+check_ha_config() {
+  local result
+  result=$(ha POST /api/config/core/check_config) || { log "config check request failed"; return 1; }
+  python3 -c '
+import json, sys
+r = json.loads(sys.argv[1])
+if r.get("result") != "valid":
+    sys.exit("Home Assistant config check failed: %s" % r.get("errors"))
+' "$result"
+}
+
+main() {
+  local old=$1 new=$2
+  local work
+  work=$(mktemp -d)
+  # shellcheck disable=SC2064
+  trap "rm -rf '$work'" EXIT
+  mkdir "$work/old" "$work/new"
+  git archive "$old" | tar -x -C "$work/old"
+  git archive "$new" | tar -x -C "$work/new"
+
+  local paths=()
+  mapfile -d '' -t paths < <(git diff -z --name-only --no-renames "$old" "$new")
+
+  # Stacks that may be restarted automatically; others are only reported.
+  local -A allowed=()
+  local line
+  if [[ -f $work/new/.deploy/compose-allowlist ]]; then
+    while read -r line; do
+      [[ -n $line && $line != \#* ]] && allowed[$line]=1
+    done <"$work/new/.deploy/compose-allowlist"
+  fi
+
+  local p stack ha_changed=0 ha_restart=0 units_changed=0
+  local reload=() stacks_up=() notes=()
+  for p in "${paths[@]}"; do
+    case $p in
+      "$HA_CONFIG"/automations.yaml) ha_changed=1 reload+=(automation) ;;
+      "$HA_CONFIG"/scripts.yaml) ha_changed=1 reload+=(script) ;;
+      "$HA_CONFIG"/scenes.yaml) ha_changed=1 reload+=(scene) ;;
+      "$HA_CONFIG"/*) ha_changed=1 ha_restart=1 ;;
+      */docker-compose.yml)
+        stack=${p%/docker-compose.yml}
+        if [[ ! -e $work/new/$p ]]; then
+          notes+=("$stack: compose file removed; stop the stack by hand")
+        elif [[ -n ${allowed[$stack]:-} ]]; then
+          stacks_up+=("$stack")
+        else
+          notes+=("$stack: compose changed; run 'docker compose up -d' in $stack to apply")
+        fi
+        ;;
+      deploy/systemd/*) units_changed=1 ;;
+    esac
+  done
+
+  if ((ha_changed)) && [[ -z ${HA_URL:-} || -z ${HA_TOKEN:-} ]]; then
+    log "Home Assistant config changed, but HA_URL/HA_TOKEN aren't set"
+    return 1
+  fi
+
+  # Validate compose files before touching anything live.
+  for stack in "${stacks_up[@]}"; do
+    docker compose -f "$work/new/$stack/docker-compose.yml" --project-directory "$PWD/$stack" config -q ||
+      { log "$stack: docker compose config failed"; return 1; }
+  done
+
+  local ha_action=""
+  if ((ha_restart)); then
+    ha_action="restart Home Assistant"
+    [[ ${HA_AUTO_RESTART:-1} == 1 ]] || ha_action="leave Home Assistant for a manual restart"
+  elif ((${#reload[@]})); then
+    ha_action="reload ${reload[*]}"
+  fi
+
+  if [[ ${DRY_RUN:-0} == 1 ]]; then
+    echo "would update ${#paths[@]} file(s): ${paths[*]}"
+    if ((ha_changed)); then echo "would check the HA config, then $ha_action"; fi
+    if ((${#stacks_up[@]})); then echo "would run docker compose up -d in: ${stacks_up[*]}"; fi
+    if ((${#notes[@]})); then printf '%s\n' "${notes[@]}"; fi
+    return 0
+  fi
+
+  log "updating ${#paths[@]} file(s)"
+  sync_files "$work/new" "${paths[@]}"
+
+  # Apply. On failure, put the old files back and re-apply whatever had
+  # already been applied, so the running services match the files again.
+  local done_up=() done_reload=() summary=()
+  rollback() {
+    log "rolling back to ${old:0:7}"
+    sync_files "$work/old" "${paths[@]}"
+    for stack in "${done_up[@]}"; do (cd "$stack" && docker compose up -d) >&2 || true; done
+    for p in "${done_reload[@]}"; do ha POST "/api/services/$p/reload" '{}' >/dev/null || true; done
+    exit 1
+  }
+
+  if ((ha_changed)); then check_ha_config || rollback; fi
+
+  local ha_recreated=0
+  for stack in "${stacks_up[@]}"; do
+    log "$stack: docker compose up -d"
+    done_up+=("$stack")
+    (cd "$stack" && docker compose up -d) >&2 || rollback
+    summary+=("$stack: containers updated")
+    [[ $stack == home-assistant ]] && ha_recreated=1
+  done
+
+  if ((ha_changed && !ha_recreated)); then
+    if ((ha_restart)); then
+      if [[ ${HA_AUTO_RESTART:-1} == 1 ]]; then
+        ha POST /api/services/homeassistant/restart '{}' >/dev/null || rollback
+        summary+=("Home Assistant restarting")
+      else
+        summary+=("Home Assistant config changed; restart it to apply")
+      fi
+    else
+      for p in "${reload[@]}"; do
+        done_reload+=("$p")
+        ha POST "/api/services/$p/reload" '{}' >/dev/null || rollback
+      done
+      summary+=("reloaded: ${reload[*]}")
+    fi
+  fi
+
+  if ((units_changed)); then
+    systemctl --user daemon-reload
+    summary+=("systemd units reloaded")
+  fi
+
+  if ((${#summary[@]} + ${#notes[@]})); then printf '%s\n' "${summary[@]}" "${notes[@]}"; fi
+  return 0
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi
