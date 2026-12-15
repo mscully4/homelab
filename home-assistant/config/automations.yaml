@@ -79,9 +79,9 @@
   mode: single
 - id: outdoor_lights_sunset_11pm
   alias: Outdoor lights on at sunset, off at 11 PM
-  description: At sunset turns on Front Lights and both patio bulbs. At 11:00 PM turns
-    off the patio bulbs, Front Lights and the Backyard spotlight. The patio line is
-    always powered.
+  description: At sunset turns on Front Lights, the Backyard String Lights and both
+    patio bulbs. At 11:00 PM turns off the patio bulbs, Front Lights, the Backyard
+    String Lights and the Backyard spotlight. The patio line is always powered.
   triggers:
   - trigger: sun
     event: sunset
@@ -100,6 +100,7 @@
         target:
           entity_id:
           - switch.front_lights_switch
+          - switch.backyard_string_lights
       - action: light.turn_on
         target:
           entity_id:
@@ -113,6 +114,7 @@
         target:
           entity_id:
           - switch.front_lights_switch
+          - switch.backyard_string_lights
       - action: light.turn_off
         target:
           entity_id:
