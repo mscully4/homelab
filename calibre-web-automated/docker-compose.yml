@@ -36,3 +36,23 @@ services:
       - ./ingest:/in
       - ./ingest-clean:/out
     command: ["python", "-u", "/clean.py", "--watch", "/in", "/out"]
+
+  # Book search + downloader (successor to CWA Book Downloader). Web UI on
+  # :8084. Downloads land in ./ingest, so epub-cleaner strips watermarks
+  # before CWA imports them, same as manual drops.
+  shelfmark:
+    image: ghcr.io/calibrain/shelfmark:latest
+    container_name: shelfmark
+    restart: unless-stopped
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/Chicago
+    volumes:
+      - ./shelfmark/config:/config
+      - ./ingest:/books
+      # For torrent downloads via qBittorrent (torrents stack): must match
+      # qBittorrent's own mount so the paths it reports resolve here too.
+      - /mnt/nas/downloads:/downloads
+    ports:
+      - "8084:8084"

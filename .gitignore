@@ -20,3 +20,5 @@ torrents/prowlarr/config/
 calibre-web-automated/config/
 calibre-web-automated/ingest/
 calibre-web-automated/ingest-clean/
+# shelfmark: runtime config (users, API keys)
+calibre-web-automated/shelfmark/config/
