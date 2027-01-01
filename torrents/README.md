@@ -5,6 +5,9 @@ VPN-tunneled qBittorrent stack. `gluetun` holds the ProtonVPN WireGuard tunnel;
 path outside the tunnel (killswitch: stopping gluetun cuts qBittorrent's
 connectivity immediately).
 
+Movies and TV (Prowlarr, Radarr, Sonarr): setup and rebuild steps are in
+[docs/media-stack.md](../docs/media-stack.md).
+
 ## First-time setup
 
 1. Copy `.env.example` to `.env` and fill in `WIREGUARD_PRIVATE_KEY` (see
