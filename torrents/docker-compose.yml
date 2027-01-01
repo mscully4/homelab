@@ -66,6 +66,44 @@ services:
       - ./prowlarr/config:/config
     restart: unless-stopped
 
+  # Movies and TV: search through Prowlarr, send to qBittorrent, then file
+  # finished downloads into the Plex libraries on the NAS.
+  # The whole NAS is mounted at /data so imports can hardlink from
+  # /data/downloads into /data/movies and /data/tv (same filesystem, one
+  # mount) instead of copying. qBittorrent reports paths as /downloads/...,
+  # so each app needs a Remote Path Mapping: /downloads/ -> /data/downloads/.
+  # PGID 988 is the host's plex group: the library folders are plex-owned
+  # and group-writable, and Plex only needs to read what they add.
+  # From inside this stack, reach qBittorrent at gluetun:8080 and Prowlarr
+  # at prowlarr:9696.
+  radarr:
+    container_name: torrents_radarr
+    image: lscr.io/linuxserver/radarr
+    environment:
+      - PUID=${PUID}
+      - PGID=988
+      - TZ=America/Chicago
+    ports:
+      - '7878:7878'
+    volumes:
+      - ./radarr/config:/config
+      - /mnt/nas:/data
+    restart: unless-stopped
+
+  sonarr:
+    container_name: torrents_sonarr
+    image: lscr.io/linuxserver/sonarr
+    environment:
+      - PUID=${PUID}
+      - PGID=988
+      - TZ=America/Chicago
+    ports:
+      - '8989:8989'
+    volumes:
+      - ./sonarr/config:/config
+      - /mnt/nas:/data
+    restart: unless-stopped
+
   # orchestrator:
   #   container_name: torrents_orchestrator
   #   build: ./orchestrator
