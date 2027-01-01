@@ -48,6 +48,13 @@ services:
       - PUID=1000
       - PGID=1000
       - TZ=America/Chicago
+      # Send Shelfmark's web traffic (direct downloads, metadata lookups)
+      # through gluetun's proxy in the torrents stack, so it exits via the
+      # VPN. If the VPN is down, requests fail instead of going direct.
+      # .lan hosts (Prowlarr, qBittorrent) always bypass the proxy.
+      # SHELFMARK_PROXY_URL (in .env) is http://user:pass@ubuntu-server-1.lan:8888
+      - PROXY_MODE=http
+      - HTTP_PROXY=${SHELFMARK_PROXY_URL:?set SHELFMARK_PROXY_URL in .env}
     volumes:
       - ./shelfmark/config:/config
       - ./ingest:/books

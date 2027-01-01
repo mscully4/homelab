@@ -18,8 +18,14 @@ services:
       # requires a Plus/Unlimited/Visionary plan; gluetun requests the
       # forwarded port itself via Proton's API, no extra key setup needed
       - VPN_PORT_FORWARDING=${VPN_PORT_FORWARDING:-off}
+      # HTTP proxy that exits through the VPN, for apps outside this stack
+      # (Shelfmark's direct downloads). Login comes from .env.
+      - HTTPPROXY=on
+      - HTTPPROXY_USER=${HTTPPROXY_USER}
+      - HTTPPROXY_PASSWORD=${HTTPPROXY_PASSWORD}
     ports:
       - '8080:8080' # qBittorrent WebUI, published from gluetun's network namespace
+      - '8888:8888' # HTTP proxy through the VPN (password-protected)
     volumes:
       - ./gluetun:/gluetun
     restart: unless-stopped
